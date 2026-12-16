@@ -1,0 +1,17 @@
+# Lower bounds for now; pin exact versions (pip freeze) once the first Colab run works.
+torch>=2.4
+transformers>=4.56      # Qwen3 needs >=4.51; `dtype=` kwarg needs >=4.56
+peft>=0.13
+datasets>=3.0
+accelerate>=1.0
+bitsandbytes>=0.45      # QLoRA (M5); only used on GPU
+sentence-transformers>=3.0
+scikit-learn>=1.5
+scipy>=1.13
+pandas>=2.2
+matplotlib>=3.9
+fastapi>=0.115
+uvicorn>=0.30
+pydantic>=2.8
+httpx>=0.27
+pytest>=8.0

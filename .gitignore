@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Model weights / checkpoints (they go to Drive or the HF Hub, not git)
+checkpoints/
+outputs/
+*.safetensors
+*.bin
+*.pt
+
+# Local data caches
+data_cache/
+.cache/
+
+# Notebooks
+.ipynb_checkpoints/
+
+# Secrets
+.env
