@@ -27,8 +27,13 @@ anything, and check the "Status" section below to see where we are.
 - **GPU work runs on Google Colab** (free T4, 15 GiB, no bf16 -> use fp16) through
   `notebooks/colab_runner.ipynb`. The notebook stays thin: it clones/pulls this repo and runs scripts.
   Don't move GPU training to a local machine unless the user asks.
-- **GitHub is the sync point** between the user's laptops, cloud sessions and Colab:
-  `git pull` before starting work, commit and push when stopping.
+- **The user works on two laptops, each with its own local clone and its own local Claude session.**
+  GitHub `main` is the only sync point between the laptops and Colab. Chat history does not carry
+  over between laptops; this file (rules + Status) and the commits carry the context instead.
+  - **Start of every session:** run `git pull`, then read the Status section below and say where we are.
+  - **End of every session** (or when the user says they're stopping): update the Status section with
+    what was done, decisions made and the exact next step, then commit and push to `main`.
+  - Work directly on `main` (no side branches) so the other laptop and Colab always see the latest code.
 - CPU-only parts (unit tests, TF-IDF, metrics, int8 model, FastAPI service) can run locally or in a
   cloud session.
 - The repo is **public**: never commit tokens, `.env` files, datasets or model weights.
@@ -37,7 +42,10 @@ anything, and check the "Status" section below to see where we are.
 ## Status
 
 - M0 (setup): repo skeleton, requirements, `scripts/check_setup.py` and the Colab runner are done.
-  Waiting on a successful Colab run of `check_setup.py`, then the M0 checkpoint questions.
-  Colab gave a Tesla T4 with 15,360 MiB.
+  Colab gave a Tesla T4 with 15,360 MiB. The first run failed at the clone because the repo was
+  private; it is now public.
+- **Next step:** user reruns the notebook (Runtime -> Restart session, Run all) and pastes the
+  `check_setup.py` output. Then ask the M0 checkpoint questions (let the user do the fp16 memory
+  arithmetic first, then compare with the script's numbers). Then wait for the go before M1.
 
 Update this section at the end of each milestone.
