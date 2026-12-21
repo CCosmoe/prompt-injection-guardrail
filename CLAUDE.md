@@ -41,11 +41,13 @@ anything, and check the "Status" section below to see where we are.
 
 ## Status
 
-- M0 (setup): repo skeleton, requirements, `scripts/check_setup.py` and the Colab runner are done.
-  Colab gave a Tesla T4 with 15,360 MiB. The first run failed at the clone because the repo was
-  private; it is now public.
-- **Next step:** user reruns the notebook (Runtime -> Restart session, Run all) and pastes the
-  `check_setup.py` output. Then ask the M0 checkpoint questions (let the user do the fp16 memory
-  arithmetic first, then compare with the script's numbers). Then wait for the go before M1.
+- **M0 (setup): done.** `check_setup.py` ran on Colab: Tesla T4, 14.6 GiB visible to torch
+  (15,360 MiB in nvidia-smi); torch 2.14.1+cu130, transformers 5.24.1. Qwen3-0.6B: 596,049,920
+  params, 1.11 GiB in fp16, peak 1.13 GiB for one forward pass; 28 layers, hidden 1024, 16 heads,
+  8 KV heads (GQA), vocab 151,936; pad token `<|endoftext|>`, padding side right (switch to left for
+  batched scoring in M2). Versions are pinned in `requirements.txt` (bitsandbytes pinned in M5).
+  Checkpoint answered: T4 / 14.6 GiB; 0.6B x 2 bytes ~= 1.19 GB = 1.11 GiB.
+- **Next step:** wait for the user's go, then M1 starting with `src/data.py` (check both dataset
+  cards for label meaning first; the stratified split function is [I WRITE THIS]).
 
 Update this section at the end of each milestone.

@@ -20,8 +20,10 @@ def describe_hardware(device: str) -> None:
     if device == "cuda":
         props = torch.cuda.get_device_properties(0)
         print(f"GPU: {props.name} | total memory: {props.total_memory / 1024**3:.1f} GiB")
-        # The T4 has no bf16 support -> we train with fp16 mixed precision instead.
-        print(f"bf16 supported: {torch.cuda.is_bf16_supported()}")
+        # is_bf16_supported() counts slow software emulation as "supported", so it says True on a T4.
+        # What matters is native hardware support: the T4 has none -> we train with fp16 instead.
+        native = torch.cuda.is_bf16_supported(including_emulation=False)
+        print(f"bf16 native: {native} | bf16 incl. emulation: {torch.cuda.is_bf16_supported()}")
     else:
         print("No GPU: running on CPU.")
 
