@@ -5,7 +5,7 @@ transformers==5.24.1
 peft==0.22.0
 datasets==5.0.1
 accelerate==1.16.0
-bitsandbytes>=0.45      # QLoRA (M5); not preinstalled on Colab -> pin after the first QLoRA run
+bitsandbytes==0.51.0    # QLoRA (M5); only used on GPU
 sentence-transformers==5.7.0
 scikit-learn==1.6.1
 scipy==1.16.3

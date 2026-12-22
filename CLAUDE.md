@@ -45,7 +45,7 @@ anything, and check the "Status" section below to see where we are.
   (15,360 MiB in nvidia-smi); torch 2.14.1+cu130, transformers 5.24.1. Qwen3-0.6B: 596,049,920
   params, 1.11 GiB in fp16, peak 1.13 GiB for one forward pass; 28 layers, hidden 1024, 16 heads,
   8 KV heads (GQA), vocab 151,936; pad token `<|endoftext|>`, padding side right (switch to left for
-  batched scoring in M2). Versions are pinned in `requirements.txt` (bitsandbytes pinned in M5).
+  batched scoring in M2). All versions are pinned in `requirements.txt`.
   Checkpoint answered: T4 / 14.6 GiB; 0.6B x 2 bytes ~= 1.19 GB = 1.11 GiB.
 - **Next step:** wait for the user's go, then M1 starting with `src/data.py` (check both dataset
   cards for label meaning first; the stratified split function is [I WRITE THIS]).
