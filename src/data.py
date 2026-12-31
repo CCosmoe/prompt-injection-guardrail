@@ -6,6 +6,7 @@ Neither dataset card documents its label numbers; we read sample rows and both a
 Usage:
     python -m src.data                  # print what was loaded and what was removed
     python -m src.data --save-golden    # create tests/golden.jsonl (once: it is frozen afterwards)
+    python -m src.data --lengths        # token lengths, to choose max_length
 """
 
 import argparse
@@ -16,6 +17,7 @@ from pathlib import Path
 
 import pandas as pd
 from datasets import load_dataset
+from transformers import AutoTokenizer
 
 SEED = 42
 VAL_FRAC = 0.10
@@ -24,6 +26,8 @@ GOLDEN_PATH = Path(__file__).resolve().parent.parent / "tests" / "golden.jsonl"
 
 TRAIN_DATASET = "xTRam1/safe-guard-prompt-injection"  # synthetic: train + in-distribution test
 OOD_DATASET = "deepset/prompt-injections"  # out-of-distribution test: NEVER train on this
+
+TOKENIZERS = ["Qwen/Qwen3-0.6B", "distilbert-base-uncased"]  # the models we fine-tune (M3, M4)
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
@@ -162,15 +166,40 @@ def load_golden(test: pd.DataFrame, path: Path = GOLDEN_PATH) -> pd.DataFrame:
     return golden
 
 
+# WHEN: once per model, before training, to choose max_length.
+def token_lengths(texts: list[str], tokenizer) -> pd.Series:
+    """Number of tokens in each text, including the special tokens the tokenizer adds."""
+    return pd.Series([len(ids) for ids in tokenizer(texts)["input_ids"]])
+
+
+def print_token_lengths(train: pd.DataFrame) -> None:
+    """Show how long the training prompts are, and how many each max_length would cut."""
+    # Only train: choosing a setting by looking at the test set would make the test less honest.
+    for model_name in TOKENIZERS:
+        lengths = token_lengths(train["text"].tolist(), AutoTokenizer.from_pretrained(model_name))
+        points = lengths.quantile([0.50, 0.90, 0.95, 0.99, 1.0]).round().astype(int).tolist()
+        print(f"\n{model_name}: tokens per training prompt")
+        print("  50%={}  90%={}  95%={}  99%={}  longest={}".format(*points))
+        for max_length in (128, 256, 512, 1024):
+            cut = lengths > max_length
+            # Look at injections separately: a cut can remove the attack itself.
+            print(f"  max_length={max_length:<5} cuts {cut.mean():>5.1%} of prompts, "
+                  f"{cut[train['label'] == 1].mean():>5.1%} of injections")
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--save-golden", action="store_true", help="create tests/golden.jsonl")
+    parser.add_argument("--lengths", action="store_true", help="show token lengths of the train set")
     args = parser.parse_args()
 
     train, val, test, ood, report = load_clean()
     if args.save_golden:
         save_golden(test)
         print(f"Saved the golden set to {GOLDEN_PATH}\n")
+    if args.lengths:
+        print_token_lengths(train)
+        return
     print("Rows removed at each step (train is counted before the validation split):")
     print(pd.DataFrame(report).T.to_string())
     print("\nLabel balance after the split:")

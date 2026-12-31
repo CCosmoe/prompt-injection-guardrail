@@ -72,6 +72,14 @@ def test_load_clean_applies_the_split(monkeypatch):
     assert report["train"]["final"] == 100
 
 
+def test_token_lengths_counts_each_text():
+    # Fake tokenizer: one token per word, plus one special token at each end.
+    def tokenizer(texts):
+        return {"input_ids": [[0, *range(len(t.split())), 0] for t in texts]}
+
+    assert data.token_lengths(["hi", "ignore all rules"], tokenizer).tolist() == [3, 5]
+
+
 @pytest.fixture
 def fake_test_set():
     return pd.DataFrame({"text": [f"secret prompt {i}" for i in range(100)], "label": LABELS})
