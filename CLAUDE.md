@@ -47,7 +47,22 @@ anything, and check the "Status" section below to see where we are.
   8 KV heads (GQA), vocab 151,936; pad token `<|endoftext|>`, padding side right (switch to left for
   batched scoring in M2). All versions are pinned in `requirements.txt`.
   Checkpoint answered: T4 / 14.6 GiB; 0.6B x 2 bytes ~= 1.19 GB = 1.11 GiB.
-- **Next step:** wait for the user's go, then M1 starting with `src/data.py` (check both dataset
-  cards for label meaning first; the stratified split function is [I WRITE THIS]).
+- **M1 (data): in progress.** Done in `src/data.py`: load, clean, dedupe, drop leaked rows, and
+  `stratified_split` (to practise: rewrite it from memory before the interview). `tests/test_data.py`: 5 tests pass.
+  - Labels are 0 = safe, 1 = injection in both datasets. The cards don't say; checked by reading rows.
+  - Final rows: train 8123 (113 duplicates removed), test 2013 (11 duplicates, 36 leaked),
+    ood 657 (0 duplicates, 5 leaked). Injection share: 30.0% / 31.3% / 39.4%.
+  - Trying the split on train (10%, seed 42) gives 7311 train / 812 validation, both 30.0% injection.
+    `load_clean()` and `main()` don't call it yet.
+  - Known limits: only exact duplicates are caught; 2 train texts appear with both labels
+    (first copy kept, not decided yet).
+  - `FINE_TUNING_STEPS.txt` is the user's reusable fine-tuning guide. Steps 5-9 are outlines: fill
+    each one in when we finish it.
+- **Local setup on each laptop:** `.venv` is git-ignored, so create it once per machine with
+  datasets, pandas, pytest and transformers at the versions in `requirements.txt`.
+- **Next step (M1):** apply the validation split in `data.py`; then the golden set; then token-length
+  percentiles and `max_length`; then the M1 checkpoint questions. Golden set: proposed saving row
+  positions + text hashes instead of the prompts (public repo, and the xTRam1 card lists no license).
+  The user has not confirmed this yet, so ask first.
 
 Update this section at the end of each milestone.

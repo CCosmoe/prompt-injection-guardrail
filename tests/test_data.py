@@ -1,0 +1,39 @@
+"""Tests for the stratified split. Run with: python -m pytest tests/test_data.py -v"""
+
+from src.data import stratified_split
+
+# 70 safe then 30 injection, sorted on purpose: taking the first or last rows must fail.
+LABELS = [0] * 70 + [1] * 30
+
+
+def test_every_row_used_exactly_once():
+    train_idx, val_idx = stratified_split(LABELS, val_frac=0.10, seed=42)
+    assert sorted(train_idx + val_idx) == list(range(len(LABELS)))
+
+
+def test_label_ratio_is_kept():
+    # 10% of 70 safe = 7, and 10% of 30 injection = 3.
+    _, val_idx = stratified_split(LABELS, val_frac=0.10, seed=42)
+    val_labels = [LABELS[i] for i in val_idx]
+    assert val_labels.count(0) == 7
+    assert val_labels.count(1) == 3
+
+
+def test_works_when_labels_are_mixed():
+    # Positions must refer to the original list, not to a position within one class.
+    labels = [0, 1, 0, 0, 1] * 20  # 60 safe, 40 injection
+    train_idx, val_idx = stratified_split(labels, val_frac=0.25, seed=42)
+    val_labels = [labels[i] for i in val_idx]
+    assert val_labels.count(0) == 15
+    assert val_labels.count(1) == 10
+    assert sorted(train_idx + val_idx) == list(range(len(labels)))
+
+
+def test_same_seed_gives_same_split():
+    assert stratified_split(LABELS, 0.10, seed=42) == stratified_split(LABELS, 0.10, seed=42)
+
+
+def test_rows_are_picked_at_random():
+    # Different seeds should pick different validation rows.
+    picks = {tuple(sorted(stratified_split(LABELS, 0.10, seed=s)[1])) for s in range(5)}
+    assert len(picks) > 1

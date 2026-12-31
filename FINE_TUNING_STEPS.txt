@@ -1,0 +1,161 @@
+HOW TO FINE-TUNE A MODEL: STEP BY STEP
+======================================
+
+A checklist to reuse for any fine-tuning project. "This project" shows what we did here.
+Steps 1-4 have details. Steps 5-9 are an outline: fill them in after doing each one.
+
+  1. Check the model and the hardware     [done]
+  2. Load two datasets                    [done]
+  3. Clean the data                       [done]
+  4. Split into train / validation / test [split function done, not yet applied]
+  5. Choose max_length                    [to do, M1]
+  6. Pick metrics and run baselines       [to do, M2]
+  7. Fine-tune                            [to do, M3-M5]
+  8. Evaluate                             [to do, M6]
+  9. Write up the results                 [to do, M7]
+
+
+STEP 1. CHECK THE MODEL AND THE HARDWARE
+----------------------------------------
+Why: find out that something doesn't fit or doesn't load now, not halfway through training.
+
+[ ] Which GPU do I have, and how much memory?
+[ ] Does it support bf16? If not, use fp16.
+[ ] Load the model and tokenizer.
+[ ] Count the parameters and work out the memory for the weights:
+        parameters x bytes per parameter   (fp32 = 4 bytes, fp16 = 2 bytes)
+    This is only the weights. Training needs more: full fine-tuning with Adam is roughly
+    16 bytes per parameter, plus activations.
+[ ] Check the pad token and the padding side.
+[ ] Run one forward pass to prove it all works.
+[ ] Write down the exact library versions (requirements.txt).
+
+This project (scripts/check_setup.py):
+    GPU        Tesla T4, 14.6 GiB, no native bf16 -> fp16
+    Model      Qwen/Qwen3-0.6B, 596,049,920 parameters
+    Weights    596,049,920 x 2 bytes = 1.19 GB = 1.11 GiB
+
+
+STEP 2. LOAD TWO DATASETS
+-------------------------
+Why two: a model can score well just by learning the style of one dataset. A second dataset
+from somewhere else shows whether it learned the real task.
+
+Dataset A (main)   -> used for training, validation and testing
+Dataset B (OOD)    -> used only for a final extra test. NEVER train on it.
+                      OOD = "out-of-distribution": different from the training data.
+
+[ ] A and B come from different sources: different authors AND a different way of collecting
+    the data. Two authors who copied the same source would not be a real check.
+[ ] Both datasets are about the same task.
+[ ] Read the dataset cards: where the data came from, license, what each label means.
+[ ] Read some real rows. Don't trust the labels until you have looked.
+[ ] Make both datasets use the same labels.
+
+This project (src/data.py):
+    A = xTRam1/safe-guard-prompt-injection
+    B = deepset/prompt-injections
+    Labels: 0 = safe, 1 = injection. The cards didn't say, so we checked by reading rows.
+
+
+STEP 3. CLEAN THE DATA
+----------------------
+Why: repeated or leaked rows make the scores look better than they really are.
+
+Do it in this order:
+[ ] 1. Keep only the columns you need (text, label).
+[ ] 2. Strip whitespace from the start and end of each text. Do this BEFORE looking for
+       duplicates, or "hello" and "hello " count as different.
+[ ] 3. Drop empty rows.
+[ ] 4. Drop duplicates inside each set.
+[ ] 5. Drop leaked rows. Check BOTH:
+         - A's test rows that are also in A's train    (same author)
+         - B's rows that are also in A's train         (different author)
+       Remove the row from the TEST side, and keep it in train.
+[ ] 6. Write down how many rows each step removed.
+[ ] 7. Check the label balance (what % is each class?).
+
+"Leakage" = the model is tested on something it already saw in training. It can answer from
+memory, so the score means nothing for that row.
+
+This project:
+                raw   empty   duplicates   leaked   final   % injection
+    A train    8236       0          113        -    8123         30.0%
+    A test     2060       0           11       36    2013         31.3%
+    B (OOD)     662       0            0        5     657         39.4%
+
+    Known limits:
+    - We only catch EXACT copies. Near duplicates (one word changed) can still be there.
+    - 2 training texts appear with both labels. We keep whichever copy comes first.
+
+
+STEP 4. SPLIT INTO TRAIN / VALIDATION / TEST
+--------------------------------------------
+    Set          What it is for                                   Changes the weights?
+    Train        the model learns from it                         YES
+    Validation   choosing settings, when to stop, the threshold   no
+    Test         final score, no more changes afterwards          no
+    OOD test     final score on the other dataset                 no
+
+Why validation AND test: we pick whatever scores best on validation, so that score is a
+little too optimistic. Test had no part in those choices, so it is honest.
+
+[ ] If the dataset has no validation set, take 10% of train.
+[ ] Stratify: keep the same label % in both parts.
+[ ] Shuffle, and use a fixed seed so the split is the same every time.
+[ ] Clean BEFORE splitting, so copies can't end up in both train and validation.
+
+This project (stratified_split in src/data.py, 10%, seed 42):
+    Train        7311 rows, 30.0% injection
+    Validation    812 rows, 30.0% injection
+    Test         2013 rows
+    OOD test      657 rows
+
+
+STEP 5. CHOOSE MAX_LENGTH   (outline)
+-------------------------------------
+[ ] Count the tokens in each training text, using the model's own tokenizer.
+[ ] Look at the percentiles (50%, 90%, 95%, 99%).
+[ ] Pick a max_length that fits most texts. Longer = more memory and slower.
+[ ] Write down what % of texts get cut off.
+
+
+STEP 6. PICK METRICS AND RUN BASELINES   (outline)
+--------------------------------------------------
+Why: without a simple baseline, you can't say that fine-tuning helped.
+
+[ ] Choose metrics that fit the task. Accuracy misleads when classes are unbalanced:
+    here, always answering "safe" would be about 70% accurate and catch nothing.
+[ ] Score a simple model (TF-IDF + logistic regression).
+[ ] Score the original model with no training (zero-shot).
+
+
+STEP 7. FINE-TUNE   (outline)
+-----------------------------
+[ ] Pick a method:
+        Full fine-tuning   all weights train. Fine for small models.
+        LoRA               original weights frozen, small added matrices train.
+        QLoRA              LoRA with the frozen model in 4-bit. Uses the least memory.
+[ ] Generative models: hide the prompt from the loss (label -100), so the model only learns
+    from the answer.
+[ ] Run on about 64 examples first to catch bugs.
+[ ] Do the full run. Check validation as it trains, and save the best version.
+[ ] Log training time, peak memory and number of trainable parameters.
+
+
+STEP 8. EVALUATE   (outline)
+----------------------------
+[ ] Choose the decision threshold on VALIDATION, never on test.
+[ ] Score every model, baselines included, on test and on OOD.
+[ ] Compare the two. High test but much lower OOD = it learned the dataset's style more
+    than the task.
+[ ] Read the mistakes and look for patterns.
+[ ] Check whether the model got worse at general things (forgetting).
+[ ] Measure speed and memory.
+
+
+STEP 9. WRITE UP THE RESULTS   (outline)
+----------------------------------------
+[ ] Results table: only numbers from runs you actually did.
+[ ] Honest limitations.
+[ ] How to run it again: versions, seed, commands.

@@ -1,1 +1,120 @@
-"""M1: load, clean, dedupe, split, label mapping."""
+"""M1: load, clean, dedupe, split.
+
+Label convention everywhere in this project: 0 = safe, 1 = injection.
+Neither dataset card documents its label numbers; we read sample rows and both already use this.
+
+Usage:
+    python -m src.data        # print what was loaded and what was removed
+"""
+
+import random
+
+import pandas as pd
+from datasets import load_dataset
+
+SEED = 42
+VAL_FRAC = 0.10
+
+TRAIN_DATASET = "xTRam1/safe-guard-prompt-injection"  # synthetic: train + in-distribution test
+OOD_DATASET = "deepset/prompt-injections"  # out-of-distribution test: NEVER train on this
+
+
+def clean(df: pd.DataFrame) -> pd.DataFrame:
+    """Keep text + label, strip whitespace, drop empty texts, and check the labels are 0/1."""
+    df = df[["text", "label"]].copy()
+    df["text"] = df["text"].str.strip()
+    df = df[df["text"].str.len() > 0]
+    assert set(df["label"].unique()) <= {0, 1}, "unexpected label value"
+    return df.reset_index(drop=True)
+
+
+def drop_duplicates(df: pd.DataFrame) -> pd.DataFrame:
+    """Keep the first copy of each exact text."""
+    return df.drop_duplicates(subset="text").reset_index(drop=True)
+
+
+def drop_leaked(df: pd.DataFrame, train: pd.DataFrame) -> pd.DataFrame:
+    """Remove rows of a test set whose text also appears in train."""
+    # We remove them from the test side: a test example seen in training only measures memory.
+    leaked = df["text"].isin(set(train["text"]))
+    return df[~leaked].reset_index(drop=True)
+
+
+def stratified_split(labels: list[int], val_frac: float, seed: int) -> tuple[list[int], list[int]]:
+    """Split row positions into train and validation, keeping the label ratio.
+
+    Args:
+        labels: the label of each row, e.g. [0, 0, 1, 0, 1, ...]
+        val_frac: fraction of each class that goes to validation, e.g. 0.10
+        seed: the same seed must always give the same split
+
+    Returns:
+        (train_idx, val_idx): two lists of row positions. Every row is in exactly one of them.
+
+    Rules:
+        - Split each class separately: validation gets round(class_count * val_frac) rows of it.
+        - Pick the rows at random, not the first ones (the data may be sorted).
+        - No sklearn. Plain Python is enough: `random.Random(seed)` has a `.shuffle(list)` method.
+    """
+    rng = random.Random(seed)  # our own generator, so the same seed always gives the same split
+    train_idx, val_idx = [], []
+
+    for cls in sorted(set(labels)):  # 0, then 1
+        positions = [i for i, label in enumerate(labels) if label == cls]
+        rng.shuffle(positions)
+        n_val = round(len(positions) * val_frac)
+        val_idx.extend(positions[:n_val])
+        train_idx.extend(positions[n_val:])
+
+    # So far each list is all 0s followed by all 1s. Mix them, or "first 64 rows" would be all safe.
+    rng.shuffle(train_idx)
+    rng.shuffle(val_idx)
+    return train_idx, val_idx
+
+
+def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
+    """Return (train, test, ood, report). `report` counts the rows removed at each step."""
+    main_ds = load_dataset(TRAIN_DATASET)
+    ood_ds = load_dataset(OOD_DATASET)
+
+    raw = {
+        "train": main_ds["train"].to_pandas(),
+        "test": main_ds["test"].to_pandas(),
+        # We never train on the OOD set, so both of its splits can serve as test data.
+        "ood": pd.concat([ood_ds["train"].to_pandas(), ood_ds["test"].to_pandas()]),
+    }
+
+    # Clean and dedupe each set on its own first, then compare the test sets with train.
+    cleaned = {name: clean(df) for name, df in raw.items()}
+    final = {name: drop_duplicates(df) for name, df in cleaned.items()}
+    report = {
+        name: {
+            "raw": len(raw[name]),
+            "empty": len(raw[name]) - len(cleaned[name]),
+            "duplicates": len(cleaned[name]) - len(final[name]),
+            "leaked": 0,
+        }
+        for name in raw
+    }
+    for name in ("test", "ood"):
+        before = len(final[name])
+        final[name] = drop_leaked(final[name], final["train"])
+        report[name]["leaked"] = before - len(final[name])
+    for name in final:
+        report[name]["final"] = len(final[name])
+
+    return final["train"], final["test"], final["ood"], report
+
+
+def main() -> None:
+    train, test, ood, report = load_clean()
+    print("Rows removed at each step:")
+    print(pd.DataFrame(report).T.to_string())
+    print("\nLabel balance:")
+    for name, df in [("train", train), ("test", test), ("ood", ood)]:
+        n_inj = int(df["label"].sum())
+        print(f"  {name:<6} safe={len(df) - n_inj:>5}  injection={n_inj:>5}  ({n_inj / len(df):.1%} injection)")
+
+
+if __name__ == "__main__":
+    main()
