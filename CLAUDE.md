@@ -58,6 +58,14 @@ anything, and check the "Status" section below to see where we are.
     (first copy kept, not decided yet).
   - `FINE_TUNING_STEPS.txt` is the user's reusable fine-tuning guide. Steps 5-9 are outlines: fill
     each one in when we finish it.
+- **Handoff notes for the next session:**
+  - Explanations that worked: plain words, a tiny worked example with real numbers, loops unrolled
+    into separate lines, and what each variable holds at each step.
+  - Already explained: train / validation / test / OOD / golden set and how they differ, leakage and
+    `drop_leaked`, the removal table, and `stratified_split` line by line (with a 10-row example).
+  - Open quick check, not answered yet: if a prompt is in both test and OOD but not in train, does
+    the code remove it, and is that a problem? (No, and no: the model never trained on it.)
+  - Edit `notebooks/colab_runner.ipynb` locally and push it; Colab only runs it.
 - **Local setup on each laptop:** `.venv` is git-ignored, so create it once per machine with
   datasets, pandas, pytest and transformers at the versions in `requirements.txt`.
 - **Next step (M1):** apply the validation split in `data.py`; then the golden set; then token-length
