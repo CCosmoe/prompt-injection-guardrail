@@ -21,6 +21,9 @@ from transformers import AutoTokenizer
 
 SEED = 42
 VAL_FRAC = 0.10
+# Longest input in tokens; the rest is cut off. It is DistilBERT's limit, and we use the same value for
+# every model so the comparison is fair. Cuts 2.9% of the training prompts (5.3% of the injections).
+MAX_LENGTH = 512
 GOLDEN_SIZE = 200
 GOLDEN_PATH = Path(__file__).resolve().parent.parent / "tests" / "golden.jsonl"
 

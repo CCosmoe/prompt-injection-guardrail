@@ -72,10 +72,11 @@ anything, and check the "Status" section below to see where we are.
     (harmless: never trained on). One train/val pair differs only in case or spacing (kept).
   - Token lengths (train, `python -m src.data --lengths`): Qwen 50/90/95/99% = 31/196/392/904, longest
     3284; DistilBERT 33/200/392/919, longest 4811. `max_length=512` cuts 2.9% of prompts and 5.3% of
-    injections for both. 512 is DistilBERT's hard limit. Recommended 512; the user hasn't decided yet.
+    injections for both. 512 is DistilBERT's hard limit. Decided:
+    `MAX_LENGTH = 512` in `src/data.py`. The longest prompt is an injection in Morse code.
   - Known limits: only exact duplicates are caught; 2 train texts appear with both labels
     (first copy kept, not decided yet).
-  - `FINE_TUNING_STEPS.txt` is the user's reusable fine-tuning guide. Steps 5-9 are outlines: fill
+  - `FINE_TUNING_STEPS.txt` is the user's reusable fine-tuning guide. Steps 6-9 are outlines: fill
     each one in when we finish it.
 - **Handoff notes for the next session:**
   - Explanations that worked: plain words, a tiny worked example with real numbers, loops unrolled
@@ -85,7 +86,6 @@ anything, and check the "Status" section below to see where we are.
   - Edit `notebooks/colab_runner.ipynb` locally and push it; Colab only runs it.
 - **Local setup on each laptop:** `.venv` is git-ignored, so create it once per machine with
   datasets, pandas, pytest and transformers at the versions in `requirements.txt`.
-- **Next step (M1):** agree on `max_length` with the user, add it to `src/data.py` and fill in step 5 of
-  `FINE_TUNING_STEPS.txt`; then the M1 checkpoint questions.
+- **Next step (M1):** the M1 checkpoint questions from `PLAN.md`. The code for M1 is finished.
 
 Update this section at the end of each milestone.

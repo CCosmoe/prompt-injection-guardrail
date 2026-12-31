@@ -2,13 +2,13 @@ HOW TO FINE-TUNE A MODEL: STEP BY STEP
 ======================================
 
 A checklist to reuse for any fine-tuning project. "This project" shows what we did here.
-Steps 1-4 have details. Steps 5-9 are an outline: fill them in after doing each one.
+Steps 1-5 have details. Steps 6-9 are an outline: fill them in after doing each one.
 
   1. Check the model and the hardware     [done]
   2. Load two datasets                    [done]
   3. Clean the data                       [done]
-  4. Split into train / validation / test [split function done, not yet applied]
-  5. Choose max_length                    [to do, M1]
+  4. Split into train / validation / test [done]
+  5. Choose max_length                    [done]
   6. Pick metrics and run baselines       [to do, M2]
   7. Fine-tune                            [to do, M3-M5]
   8. Evaluate                             [to do, M6]
@@ -112,12 +112,24 @@ This project (stratified_split in src/data.py, 10%, seed 42):
     OOD test      657 rows
 
 
-STEP 5. CHOOSE MAX_LENGTH   (outline)
--------------------------------------
+STEP 5. CHOOSE MAX_LENGTH
+-------------------------
+Why: the model only reads the first max_length tokens of a text. The rest is cut off.
+
 [ ] Count the tokens in each training text, using the model's own tokenizer.
 [ ] Look at the percentiles (50%, 90%, 95%, 99%).
 [ ] Pick a max_length that fits most texts. Longer = more memory and slower.
 [ ] Write down what % of texts get cut off.
+[ ] Check the model's own limit, and look only at TRAIN when choosing.
+[ ] Check the cut for each class: here, a cut can remove the attack itself.
+
+This project (python -m src.data --lengths): max_length = 512
+                 50%    90%    95%    99%   longest   cut at 512   injections cut
+    Qwen3         31    196    392    904      3284         2.9%             5.3%
+    DistilBERT    33    200    392    919      4811         2.9%             5.3%
+
+    Why 512: DistilBERT can't read more, and using it for both models keeps the comparison fair.
+    The longest text is an injection written in Morse code.
 
 
 STEP 6. PICK METRICS AND RUN BASELINES   (outline)
