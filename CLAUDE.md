@@ -58,13 +58,18 @@ anything, and check the "Status" section below to see where we are.
   batched scoring in M2). All versions are pinned in `requirements.txt`.
   Checkpoint answered: T4 / 14.6 GiB; 0.6B x 2 bytes ~= 1.19 GB = 1.11 GiB.
 - **M1 (data): in progress.** Done in `src/data.py`: load, clean, dedupe, drop leaked rows, and
-  `stratified_split` (to practise: rewrite it from memory before the interview). `tests/test_data.py`: 6 tests pass.
+  `stratified_split` (to practise: rewrite it from memory before the interview). `tests/test_data.py`: 10 tests pass.
   - Labels are 0 = safe, 1 = injection in both datasets. The cards don't say; checked by reading rows.
   - Final rows: train 8123 (113 duplicates removed), test 2013 (11 duplicates, 36 leaked),
     ood 657 (0 duplicates, 5 leaked). Injection share: 30.0% / 31.3% / 39.4%.
   - Trying the split on train (10%, seed 42) gives 7311 train / 812 validation, both 30.0% injection.
     `load_clean()` now applies it as the last step and returns `(train, val, test, ood, report)`.
     `python -m src.data` was rerun on the real data and prints these same counts.
+  - Golden set: `tests/golden.jsonl`, 200 rows of the cleaned test set (63 injection, 31.5%), frozen.
+    It stores row number + label + SHA-256, not the prompts (public repo, no license on the xTRam1 card).
+    `load_golden(test)` returns the prompts and stops if any row changed. Used in M12.
+  - Overlap check: no exact overlap between train, val and test/OOD. One prompt is in both test and OOD
+    (harmless: never trained on). One train/val pair differs only in case or spacing (kept).
   - Known limits: only exact duplicates are caught; 2 train texts appear with both labels
     (first copy kept, not decided yet).
   - `FINE_TUNING_STEPS.txt` is the user's reusable fine-tuning guide. Steps 5-9 are outlines: fill
@@ -74,14 +79,9 @@ anything, and check the "Status" section below to see where we are.
     into separate lines, and what each variable holds at each step.
   - Already explained: train / validation / test / OOD / golden set and how they differ, leakage and
     `drop_leaked`, the removal table, and `stratified_split` line by line (with a 10-row example).
-  - Open quick check, not answered yet: if a prompt is in both test and OOD but not in train, does
-    the code remove it, and is that a problem? (No, and no: the model never trained on it.)
   - Edit `notebooks/colab_runner.ipynb` locally and push it; Colab only runs it.
 - **Local setup on each laptop:** `.venv` is git-ignored, so create it once per machine with
   datasets, pandas, pytest and transformers at the versions in `requirements.txt`.
-- **Next step (M1):** the golden set; then token-length
-  percentiles and `max_length`; then the M1 checkpoint questions. Golden set: proposed saving row
-  positions + text hashes instead of the prompts (public repo, and the xTRam1 card lists no license).
-  The user has not confirmed this yet, so ask first.
+- **Next step (M1):** token-length percentiles and `max_length`; then the M1 checkpoint questions.
 
 Update this section at the end of each milestone.

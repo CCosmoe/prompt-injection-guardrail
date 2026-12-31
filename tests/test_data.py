@@ -1,9 +1,11 @@
 """Tests for the data code. Run with: python -m pytest tests/test_data.py -v"""
 
+import pandas as pd
+import pytest
 from datasets import Dataset, DatasetDict
 
 from src import data
-from src.data import stratified_split
+from src.data import load_golden, save_golden, stratified_split
 
 # 70 safe then 30 injection, sorted on purpose: taking the first or last rows must fail.
 LABELS = [0] * 70 + [1] * 30
@@ -68,3 +70,38 @@ def test_load_clean_applies_the_split(monkeypatch):
     assert test["text"].tolist() == ["new test"]
     assert len(ood) == 2
     assert report["train"]["final"] == 100
+
+
+@pytest.fixture
+def fake_test_set():
+    return pd.DataFrame({"text": [f"secret prompt {i}" for i in range(100)], "label": LABELS})
+
+
+def test_golden_keeps_the_label_ratio_and_gives_the_prompts_back(tmp_path, fake_test_set):
+    path = tmp_path / "golden.jsonl"
+    save_golden(fake_test_set, path, size=20)
+    golden = load_golden(fake_test_set, path)
+    assert golden["label"].value_counts().to_dict() == {0: 14, 1: 6}
+    # Every golden row is a real test row with its own label.
+    assert len(golden.merge(fake_test_set, on=["text", "label"])) == 20
+
+
+def test_golden_file_does_not_contain_the_prompts(tmp_path, fake_test_set):
+    path = tmp_path / "golden.jsonl"
+    save_golden(fake_test_set, path, size=20)
+    assert "secret prompt" not in path.read_text(encoding="utf-8")
+
+
+def test_golden_is_frozen(tmp_path, fake_test_set):
+    path = tmp_path / "golden.jsonl"
+    save_golden(fake_test_set, path, size=20)
+    with pytest.raises(FileExistsError):
+        save_golden(fake_test_set, path, size=20)
+
+
+def test_golden_notices_a_changed_test_set(tmp_path, fake_test_set):
+    path = tmp_path / "golden.jsonl"
+    save_golden(fake_test_set, path, size=20)
+    changed = fake_test_set.assign(text=fake_test_set["text"] + "!")
+    with pytest.raises(ValueError):
+        load_golden(changed, path)

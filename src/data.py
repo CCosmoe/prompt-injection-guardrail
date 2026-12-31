@@ -4,16 +4,23 @@ Label convention everywhere in this project: 0 = safe, 1 = injection.
 Neither dataset card documents its label numbers; we read sample rows and both already use this.
 
 Usage:
-    python -m src.data        # print what was loaded and what was removed
+    python -m src.data                  # print what was loaded and what was removed
+    python -m src.data --save-golden    # create tests/golden.jsonl (once: it is frozen afterwards)
 """
 
+import argparse
+import hashlib
+import json
 import random
+from pathlib import Path
 
 import pandas as pd
 from datasets import load_dataset
 
 SEED = 42
 VAL_FRAC = 0.10
+GOLDEN_SIZE = 200
+GOLDEN_PATH = Path(__file__).resolve().parent.parent / "tests" / "golden.jsonl"
 
 TRAIN_DATASET = "xTRam1/safe-guard-prompt-injection"  # synthetic: train + in-distribution test
 OOD_DATASET = "deepset/prompt-injections"  # out-of-distribution test: NEVER train on this
@@ -120,8 +127,46 @@ def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame
     return train, val, final["test"], final["ood"], report
 
 
+def fingerprint(text: str) -> str:
+    """SHA-256 of the text: the same text always gives the same 64 characters."""
+    return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+
+def save_golden(test: pd.DataFrame, path: Path = GOLDEN_PATH, size: int = GOLDEN_SIZE) -> None:
+    """Pick `size` stratified test rows and save their row number, label and fingerprint.
+
+    The prompts themselves are not saved: this repo is public and the dataset lists no license.
+    """
+    if path.exists():
+        raise FileExistsError(f"{path} already exists. The golden set is frozen, so it is not replaced.")
+    # Same function as the validation split: the "validation" part is our golden sample.
+    _, rows = stratified_split(test["label"].tolist(), size / len(test), SEED)
+    with path.open("w", encoding="utf-8", newline="\n") as f:
+        for row in sorted(rows):
+            text, label = test.loc[row, "text"], int(test.loc[row, "label"])
+            f.write(json.dumps({"row": row, "label": label, "sha256": fingerprint(text)}) + "\n")
+
+
+def load_golden(test: pd.DataFrame, path: Path = GOLDEN_PATH) -> pd.DataFrame:
+    """Return the golden rows (text + label), taken from the cleaned test set."""
+    saved = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
+    golden = test.iloc[[item["row"] for item in saved]].reset_index(drop=True)
+    # If the dataset or our cleaning changes, row numbers shift. Stop instead of scoring other prompts.
+    for item, text, label in zip(saved, golden["text"], golden["label"]):
+        if fingerprint(text) != item["sha256"] or label != item["label"]:
+            raise ValueError(f"Golden row {item['row']} changed: the test set is not the one we froze.")
+    return golden
+
+
 def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--save-golden", action="store_true", help="create tests/golden.jsonl")
+    args = parser.parse_args()
+
     train, val, test, ood, report = load_clean()
+    if args.save_golden:
+        save_golden(test)
+        print(f"Saved the golden set to {GOLDEN_PATH}\n")
     print("Rows removed at each step (train is counted before the validation split):")
     print(pd.DataFrame(report).T.to_string())
     print("\nLabel balance after the split:")
