@@ -24,30 +24,30 @@ anything, and check the "Status" section below to see where we are.
 
 ## Workflow
 
-- **GPU work runs locally on the user's PC** (Windows desktop) through `scripts/run_local.py`. This
-  replaces Colab, including where `PLAN.md` still says Colab or Drive. The runner stays thin: each step
-  only calls another script, and steps whose script isn't written yet are placeholders (`None` in
-  `STEPS`). When a script is finished, fill in its command there.
-  - The PC's GPU, memory, bf16 support, driver and Python version are **not known yet**. Don't assume
-    T4 numbers: ask for the output of `python scripts/run_local.py gpu`, then `setup`.
-  - On Windows plain `pip install torch` gives the CPU build. The `install` step takes the GPU build
-    from PyTorch's index (`--cuda cu126`, `cu130` or `cu132`, chosen from the GPU and driver).
-  - Checkpoints stay on the PC in `checkpoints/` (git-ignored); final adapters go to the HF Hub.
-  - `notebooks/colab_runner.ipynb` is kept as the record of the M0 run. Don't delete it without asking.
-- **The user edits on laptops, each with its own local clone and its own local Claude session.**
-  Code is edited, committed and pushed from a laptop, not from a cloud workspace; the PC pulls and runs.
-  GitHub `main` is the only sync point between the laptops and the PC. Chat history does not carry
-  over between machines; this file (rules + Status) and the commits carry the context instead.
+- **GPU work runs on Google Colab** (free T4, 15 GiB, no bf16 -> use fp16) through
+  `notebooks/colab_runner.ipynb`. The notebook stays thin: it clones/pulls this repo and runs scripts.
+  Don't move GPU training to a local machine unless the user asks. (Tried on 2026-12-31: the laptop
+  only has an Intel Arc 140V, no NVIDIA card. The user chose to stay on Colab before it was tested.)
+  - **Work loop:** edit and test on the laptop -> push to `main` -> in Colab, rerun the clone/pull cell
+    (new session: run every cell from the top) -> run the script, ~64 examples first -> the user pastes
+    the output or error back here -> fix and push again. Never edit code in Colab.
+  - When a new GPU script is ready, add a cell for it to the notebook in the same push. The user must
+    reopen the notebook from GitHub to see new cells; pulling only updates the scripts.
+  - Checkpoints go to Drive (`CKPT_DIR` in the notebook). Result JSON files must be copied back into
+    `results/` on the laptop and committed.
+- **The user works on two laptops, each with its own local clone and its own local Claude session.**
+  GitHub `main` is the only sync point between the laptops and Colab. Chat history does not carry
+  over between laptops; this file (rules + Status) and the commits carry the context instead.
   - **Start of every session:** run `git pull`, then read the Status section below and say where we are.
   - **End of every session** (or when the user says they're stopping): update the Status section with
     what was done, decisions made and the exact next step, then commit and push to `main`.
-  - Work directly on `main` (no side branches) so the other laptop and the PC always see the latest code.
+  - Work directly on `main` (no side branches) so the other laptop and Colab always see the latest code.
 - CPU-only parts (unit tests, TF-IDF, metrics, int8 model, FastAPI service) can run locally or in a
   cloud session.
 - **Commit messages and PR descriptions describe the change only:** no co-author trailers, no
   "generated with" lines and no tool credits. The same goes for code comments, docs and the README.
 - The repo is **public**: never commit tokens, `.env` files, datasets or model weights.
-  The Hugging Face token is saved per machine by `python scripts/run_local.py login`, outside the repo.
+  The Hugging Face token lives only in Colab secrets (`HF_TOKEN`).
 
 ## Status
 
@@ -76,11 +76,9 @@ anything, and check the "Status" section below to see where we are.
     `drop_leaked`, the removal table, and `stratified_split` line by line (with a 10-row example).
   - Open quick check, not answered yet: if a prompt is in both test and OOD but not in train, does
     the code remove it, and is that a problem? (No, and no: the model never trained on it.)
+  - Edit `notebooks/colab_runner.ipynb` locally and push it; Colab only runs it.
 - **Local setup on each laptop:** `.venv` is git-ignored, so create it once per machine with
   datasets, pandas, pytest and transformers at the versions in `requirements.txt`.
-- **PC setup (new, not done yet):** on the PC, clone or pull the repo, run the `gpu` step and share the
-  output, pick the `--cuda` build from it, then run `install`, `login` and `setup`. Record the GPU,
-  memory and bf16 support here and decide fp16 or bf16. The M0 numbers above are from the Colab T4.
 - **Next step (M1):** the golden set; then token-length
   percentiles and `max_length`; then the M1 checkpoint questions. Golden set: proposed saving row
   positions + text hashes instead of the prompts (public repo, and the xTRam1 card lists no license).
