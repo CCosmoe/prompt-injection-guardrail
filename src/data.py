@@ -100,10 +100,13 @@ def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame
         }
         for name in raw
     }
+    # Remove leaked rows from test and OOD only. Train is just compared against: it loses nothing.
     for name in ("test", "ood"):
         before = len(final[name])
+        # Keep only the test/OOD rows whose text is not in train.
         final[name] = drop_leaked(final[name], final["train"])
         report[name]["leaked"] = before - len(final[name])
+    # Nothing is removed here: this only records how many rows each set has now.
     for name in final:
         report[name]["final"] = len(final[name])
 
