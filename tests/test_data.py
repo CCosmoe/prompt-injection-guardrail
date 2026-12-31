@@ -1,5 +1,8 @@
-"""Tests for the stratified split. Run with: python -m pytest tests/test_data.py -v"""
+"""Tests for the data code. Run with: python -m pytest tests/test_data.py -v"""
 
+from datasets import Dataset, DatasetDict
+
+from src import data
 from src.data import stratified_split
 
 # 70 safe then 30 injection, sorted on purpose: taking the first or last rows must fail.
@@ -37,3 +40,31 @@ def test_rows_are_picked_at_random():
     # Different seeds should pick different validation rows.
     picks = {tuple(sorted(stratified_split(LABELS, 0.10, seed=s)[1])) for s in range(5)}
     assert len(picks) > 1
+
+
+def test_load_clean_applies_the_split(monkeypatch):
+    # Small fake datasets, so the test needs no download.
+    def make(texts, labels):
+        return Dataset.from_dict({"text": texts, "label": labels})
+
+    train_texts = [f"train {i}" for i in range(100)]
+    fake = {
+        data.TRAIN_DATASET: DatasetDict(
+            # One duplicate in train. Every train text is also in test, plus one new text.
+            train=make(train_texts + ["train 0"], LABELS + [0]),
+            test=make(train_texts + ["new test"], LABELS + [1]),
+        ),
+        data.OOD_DATASET: DatasetDict(train=make(["ood a"], [0]), test=make(["ood b"], [1])),
+    }
+    monkeypatch.setattr(data, "load_dataset", lambda name: fake[name])
+
+    train, val, test, ood, report = data.load_clean()
+
+    assert train["label"].value_counts().to_dict() == {0: 63, 1: 27}
+    assert val["label"].value_counts().to_dict() == {0: 7, 1: 3}
+    # No text is lost, and none is in both parts.
+    assert sorted([*train["text"], *val["text"]]) == sorted(train_texts)
+    # Test rows that copy a validation row must be removed too, not only copies of train rows.
+    assert test["text"].tolist() == ["new test"]
+    assert len(ood) == 2
+    assert report["train"]["final"] == 100

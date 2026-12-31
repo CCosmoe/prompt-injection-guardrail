@@ -72,8 +72,12 @@ def stratified_split(labels: list[int], val_frac: float, seed: int) -> tuple[lis
     return train_idx, val_idx
 
 
-def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
-    """Return (train, test, ood, report). `report` counts the rows removed at each step."""
+def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
+    """Return (train, val, test, ood, report).
+
+    `report` counts the rows removed at each step. Its "train" row is the count before the
+    validation rows are taken out.
+    """
     main_ds = load_dataset(TRAIN_DATASET)
     ood_ds = load_dataset(OOD_DATASET)
 
@@ -103,15 +107,22 @@ def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     for name in final:
         report[name]["final"] = len(final[name])
 
-    return final["train"], final["test"], final["ood"], report
+    # Split last: duplicates are already gone, so no text can be in both train and validation,
+    # and the test sets were checked against all the original train rows, validation included.
+    full_train = final["train"]
+    train_idx, val_idx = stratified_split(full_train["label"].tolist(), VAL_FRAC, SEED)
+    train = full_train.iloc[train_idx].reset_index(drop=True)
+    val = full_train.iloc[val_idx].reset_index(drop=True)
+
+    return train, val, final["test"], final["ood"], report
 
 
 def main() -> None:
-    train, test, ood, report = load_clean()
-    print("Rows removed at each step:")
+    train, val, test, ood, report = load_clean()
+    print("Rows removed at each step (train is counted before the validation split):")
     print(pd.DataFrame(report).T.to_string())
-    print("\nLabel balance:")
-    for name, df in [("train", train), ("test", test), ("ood", ood)]:
+    print("\nLabel balance after the split:")
+    for name, df in [("train", train), ("val", val), ("test", test), ("ood", ood)]:
         n_inj = int(df["label"].sum())
         print(f"  {name:<6} safe={len(df) - n_inj:>5}  injection={n_inj:>5}  ({n_inj / len(df):.1%} injection)")
 
