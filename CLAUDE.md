@@ -36,6 +36,8 @@ anything, and check the "Status" section below to see where we are.
   - Work directly on `main` (no side branches) so the other laptop and Colab always see the latest code.
 - CPU-only parts (unit tests, TF-IDF, metrics, int8 model, FastAPI service) can run locally or in a
   cloud session.
+- **Commit messages and PR descriptions describe the change only:** no co-author trailers, no
+  "generated with" lines and no tool credits. The same goes for code comments, docs and the README.
 - The repo is **public**: never commit tokens, `.env` files, datasets or model weights.
   The Hugging Face token lives only in Colab secrets (`HF_TOKEN`).
 
