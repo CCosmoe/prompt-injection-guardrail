@@ -79,6 +79,7 @@ def stratified_split(labels: list[int], val_frac: float, seed: int) -> tuple[lis
     return train_idx, val_idx
 
 
+# WHEN: at the start of every training and evaluation script, to get the data.
 def load_clean() -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame, pd.DataFrame, dict]:
     """Return (train, val, test, ood, report).
 
@@ -132,6 +133,7 @@ def fingerprint(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
+# WHEN: once, to create the golden set (already done). It is frozen after that.
 def save_golden(test: pd.DataFrame, path: Path = GOLDEN_PATH, size: int = GOLDEN_SIZE) -> None:
     """Pick `size` stratified test rows and save their row number, label and fingerprint.
 
@@ -147,6 +149,8 @@ def save_golden(test: pd.DataFrame, path: Path = GOLDEN_PATH, size: int = GOLDEN
             f.write(json.dumps({"row": row, "label": label, "sha256": fingerprint(text)}) + "\n")
 
 
+# WHEN: after the model is trained and scored on the test set. The automatic check (M12) calls it
+# on every push, so a change that makes the model worse is caught before deployment.
 def load_golden(test: pd.DataFrame, path: Path = GOLDEN_PATH) -> pd.DataFrame:
     """Return the golden rows (text + label), taken from the cleaned test set."""
     saved = [json.loads(line) for line in path.read_text(encoding="utf-8").splitlines()]
